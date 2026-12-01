@@ -7,7 +7,23 @@
 //                                      verwachte doel, de bewaarde bestanden 200, elk doel 200
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import worker, { redirectDoel } from '../src/worker.ts';
+import worker, { GESLOTEN, redirectDoel } from '../src/worker.ts';
+
+// Sinds 1 dec 2026 is feedzz.online gesloten (GESLOTEN in src/worker.ts): test dan de 410.
+if (GESLOTEN) {
+  for (const pad of ['/', '/over', '/en/trending', '/sitemap-index.xml', '/sitemap-0.xml', '/llms.txt']) {
+    const r = await worker.fetch(new Request(`https://feedzz.online${pad}`));
+    assert.equal(r.status, 410, pad);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex', pad);
+  }
+  const robots = await worker.fetch(new Request('https://feedzz.online/robots.txt'));
+  assert.equal(robots.status, 200);
+  assert.doesNotMatch(await robots.text(), /Sitemap:|Disallow: \/\s*$/m);
+  const bewaardeRobots = new URL('../bewaar/robots.txt', import.meta.url);
+  if (existsSync(bewaardeRobots)) assert.doesNotMatch(readFileSync(bewaardeRobots, 'utf8'), /Sitemap:|Disallow: \/\s*$/m);
+  console.log('✓ feedzz.online gesloten: pagina\'s 410 met noindex, robots.txt 200 zonder sitemaps');
+  process.exit(0);
+}
 
 const DOEL = 'https://www.aiblik.nl';
 

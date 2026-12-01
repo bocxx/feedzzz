@@ -103,8 +103,44 @@ export function redirectDoel(requestUrl: string): string {
  */
 const CACHE_SECONDEN = 3600;
 
+// feedzz.online is gesloten (besluit Cirsten, 1 dec 2026). De 301's naar www.aiblik.nl
+// zijn vervangen door 410. Waarom: deze site bracht geen echte links mee (alleen
+// de eigen sites en spam) en vrijwel geen bezoekers uit Google, en een 301 geeft
+// die spamlinks door aan aiblik.nl. Zelfde aanpak als debesteaitools.nl op dezelfde
+// dag. Audit: aiblik/docs/onderzoek/seo-audit-2026-12-01/audit.md.
+// robots.txt blijft 200 en laat alles toe, zodat Google de 410's kan ophalen.
+// Terug naar de doorverwijzingen: zet GESLOTEN op false.
+export const GESLOTEN = true;
+const DICHT_BEWAAR = /^\/(?:favicon[\w.-]*|apple-touch-icon[\w.-]*)$/;
+const ROBOTS_DICHT = 'User-agent: *\nAllow: /\n';
+const PAGINA_DICHT = `<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>feedzz.online is gesloten</title>
+<style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:0 1rem;line-height:1.5;color:#1a1a1a;background:#fff}</style>
+</head><body><h1>feedzz.online is gesloten</h1>
+<p>Deze site bestaat niet meer. Het AI-nieuws vind je op <a href="https://www.aiblik.nl/" rel="nofollow">ai/blik</a>.</p>
+</body></html>`;
+
+/** 410 voor elke pagina, 200 voor robots.txt; null = niet gesloten of favicon. */
+export function gesloten(url: URL, method: string): Response | null {
+  if (!GESLOTEN) return null;
+  if (url.pathname === '/robots.txt') {
+    return new Response(method === 'HEAD' ? null : ROBOTS_DICHT, {
+      status: 200,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' },
+    });
+  }
+  if (DICHT_BEWAAR.test(url.pathname)) return null;
+  return new Response(method === 'HEAD' ? null : PAGINA_DICHT, {
+    status: 410,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=3600' },
+  });
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
+    const dicht = gesloten(new URL(request.url), request.method);
+    if (dicht) return dicht;
     return new Response(null, {
       status: 301,
       headers: {
